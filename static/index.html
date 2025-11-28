@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bill Data Extraction - Test UI</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        h1 { color: #333; text-align: center; }
+        .container {
+            background: white;
+            border-radius: 10px;
+            padding: 30px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        .tab-buttons {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        .tab-btn {
+            flex: 1;
+            padding: 15px;
+            border: none;
+            background: #e0e0e0;
+            cursor: pointer;
+            font-size: 16px;
+            border-radius: 5px;
+            transition: all 0.3s;
+        }
+        .tab-btn.active {
+            background: #4CAF50;
+            color: white;
+        }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        input[type="file"], input[type="text"] {
+            width: 100%;
+            padding: 15px;
+            margin: 10px 0;
+            border: 2px dashed #ccc;
+            border-radius: 5px;
+            font-size: 16px;
+        }
+        input[type="text"] {
+            border-style: solid;
+        }
+        button.submit {
+            width: 100%;
+            padding: 15px;
+            background: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            font-size: 18px;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+        button.submit:hover { background: #45a049; }
+        button.submit:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .result {
+            margin-top: 20px;
+            padding: 20px;
+            background: #f9f9f9;
+            border-radius: 5px;
+            border-left: 4px solid #4CAF50;
+        }
+        .result.error { border-left-color: #f44336; }
+        .loading {
+            text-align: center;
+            padding: 20px;
+            color: #666;
+        }
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #4CAF50;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 10px;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        pre {
+            background: #2d2d2d;
+            color: #f8f8f2;
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto;
+            font-size: 14px;
+        }
+        .item-card {
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 10px 0;
+        }
+        .item-card h4 { margin: 0 0 10px 0; color: #333; }
+        .item-details { display: flex; gap: 20px; flex-wrap: wrap; }
+        .item-details span { color: #666; }
+        .item-details strong { color: #4CAF50; }
+        .summary {
+            background: #e8f5e9;
+            padding: 15px;
+            border-radius: 5px;
+            margin-top: 15px;
+        }
+        .page-header {
+            background: #2196F3;
+            color: white;
+            padding: 10px 15px;
+            border-radius: 5px;
+            margin: 20px 0 10px 0;
+        }
+    </style>
+</head>
+<body>
+    <h1>🧾 Bill Data Extraction</h1>
+    
+    <div class="container">
+        <div class="tab-buttons">
+            <button class="tab-btn active" onclick="showTab('upload')">📁 Upload File</button>
+            <button class="tab-btn" onclick="showTab('url')">🔗 URL</button>
+        </div>
+        
+        <div id="upload-tab" class="tab-content active">
+            <h3>Upload a PDF or Image</h3>
+            <input type="file" id="fileInput" accept=".pdf,.png,.jpg,.jpeg">
+            <button class="submit" onclick="extractFromFile()">Extract Bill Data</button>
+        </div>
+        
+        <div id="url-tab" class="tab-content">
+            <h3>Enter Document URL</h3>
+            <input type="text" id="urlInput" placeholder="https://example.com/document.pdf">
+            <button class="submit" onclick="extractFromUrl()">Extract Bill Data</button>
+        </div>
+    </div>
+    
+    <div id="loading" class="container loading" style="display: none;">
+        <div class="spinner"></div>
+        <p>Processing document... This may take 10-30 seconds.</p>
+    </div>
+    
+    <div id="result" class="container" style="display: none;"></div>
+
+    <script>
+        function showTab(tab) {
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+            
+            document.querySelector(`#${tab}-tab`).classList.add('active');
+            event.target.classList.add('active');
+        }
+        
+        function showLoading() {
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('result').style.display = 'none';
+        }
+        
+        function hideLoading() {
+            document.getElementById('loading').style.display = 'none';
+        }
+        
+        function showResult(data, isError = false) {
+            hideLoading();
+            const resultDiv = document.getElementById('result');
+            resultDiv.style.display = 'block';
+            
+            if (isError) {
+                resultDiv.innerHTML = `<div class="result error"><h3>❌ Error</h3><p>${data.message || 'Unknown error'}</p></div>`;
+                return;
+            }
+            
+            let html = `<div class="result"><h3>✅ Extraction Successful</h3>`;
+            
+            // Summary
+            html += `<div class="summary">
+                <strong>Total Bills:</strong> ${data.data.total_bill_count || 1} | 
+                <strong>Total Items:</strong> ${data.data.total_item_count} | 
+                <strong>Discounts:</strong> ${data.data.total_discount_count || 0} | 
+                <strong>Tokens Used:</strong> ${data.token_usage.total_tokens}<br>
+                <strong>Subtotal:</strong> ₹${(data.data.grand_subtotal || 0).toFixed(2)} | 
+                <strong>Total Discount:</strong> -₹${(data.data.grand_discount || 0).toFixed(2)} | 
+                <strong>Final Total:</strong> ₹${(data.data.grand_total || 0).toFixed(2)}
+            </div>`;
+            
+            // Page-wise items
+            data.data.pagewise_line_items.forEach(page => {
+                html += `<div class="page-header">📄 Page ${page.page_no} - ${page.page_type} (${page.bill_count || 1} bill${(page.bill_count || 1) > 1 ? 's' : ''})</div>`;
+                
+                // Check if we have separate bills
+                if (page.bills && page.bills.length > 0) {
+                    page.bills.forEach((bill, billIdx) => {
+                        html += `<div style="background: #f0f8ff; border: 2px solid #2196F3; border-radius: 8px; padding: 15px; margin: 10px 0;">`;
+                        html += `<h3 style="margin: 0 0 10px 0; color: #1976D2;">📋 Bill #${bill.bill_id}`;
+                        if (bill.bill_number) html += ` (${bill.bill_number})`;
+                        html += `</h3>`;
+                        
+                        // Bill metadata
+                        if (bill.patient_name || bill.bill_date) {
+                            html += `<div style="margin-bottom: 10px; color: #666;">`;
+                            if (bill.patient_name) html += `<span>👤 ${bill.patient_name}</span> `;
+                            if (bill.bill_date) html += `<span>📅 ${bill.bill_date}</span>`;
+                            html += `</div>`;
+                        }
+                        
+                        // Bill items
+                        if (bill.bill_items && bill.bill_items.length > 0) {
+                            html += `<h4 style="margin: 10px 0 5px 0; color: #333;">📦 Items</h4>`;
+                            bill.bill_items.forEach(item => {
+                                html += `<div class="item-card">
+                                    <h4>${item.item_name}</h4>
+                                    <div class="item-details">
+                                        <span>Qty: <strong>${item.item_quantity}</strong></span>
+                                        <span>Rate: <strong>₹${item.item_rate.toFixed(2)}</strong></span>
+                                        <span>Amount: <strong>₹${item.item_amount.toFixed(2)}</strong></span>
+                                    </div>
+                                </div>`;
+                            });
+                        }
+                        
+                        // Bill discounts
+                        if (bill.discount_items && bill.discount_items.length > 0) {
+                            html += `<h4 style="margin: 15px 0 5px 0; color: #e74c3c;">🏷️ Discounts</h4>`;
+                            bill.discount_items.forEach(item => {
+                                html += `<div class="item-card" style="border-left: 3px solid #e74c3c;">
+                                    <h4 style="color: #e74c3c;">${item.discount_name}</h4>
+                                    <div class="item-details">
+                                        <span>Discount: <strong style="color: #e74c3c;">-₹${item.discount_amount.toFixed(2)}</strong></span>
+                                    </div>
+                                </div>`;
+                            });
+                        }
+                        
+                        // Bill totals
+                        html += `<div class="summary" style="margin-top: 10px;">
+                            <strong>Subtotal:</strong> ₹${(bill.subtotal || 0).toFixed(2)} | 
+                            <strong>Discount:</strong> -₹${(bill.total_discount || 0).toFixed(2)} | 
+                            <strong>Bill Total:</strong> ₹${(bill.final_total || 0).toFixed(2)}
+                        </div>`;
+                        
+                        html += `</div>`;
+                    });
+                } else {
+                    // Fallback to old format (single bill)
+                    if (page.bill_items && page.bill_items.length > 0) {
+                        html += `<h4 style="margin: 10px 0 5px 0; color: #333;">📦 Items</h4>`;
+                        page.bill_items.forEach(item => {
+                            html += `<div class="item-card">
+                                <h4>${item.item_name}</h4>
+                                <div class="item-details">
+                                    <span>Qty: <strong>${item.item_quantity}</strong></span>
+                                    <span>Rate: <strong>₹${item.item_rate.toFixed(2)}</strong></span>
+                                    <span>Amount: <strong>₹${item.item_amount.toFixed(2)}</strong></span>
+                                </div>
+                            </div>`;
+                        });
+                    }
+                    
+                    if (page.discount_items && page.discount_items.length > 0) {
+                        html += `<h4 style="margin: 15px 0 5px 0; color: #e74c3c;">🏷️ Discounts</h4>`;
+                        page.discount_items.forEach(item => {
+                            html += `<div class="item-card" style="border-left: 3px solid #e74c3c;">
+                                <h4 style="color: #e74c3c;">${item.discount_name}</h4>
+                                <div class="item-details">
+                                    <span>Discount: <strong style="color: #e74c3c;">-₹${item.discount_amount.toFixed(2)}</strong></span>
+                                </div>
+                            </div>`;
+                        });
+                    }
+                }
+                
+                // Page totals
+                html += `<div class="summary">
+                    <strong>Page Subtotal:</strong> ₹${(page.subtotal || 0).toFixed(2)} | 
+                    <strong>Page Discount:</strong> -₹${(page.total_discount || 0).toFixed(2)} | 
+                    <strong>Page Total:</strong> ₹${(page.final_total || 0).toFixed(2)}
+                </div>`;
+            });
+            
+            // Raw JSON
+            html += `<h4 style="margin-top: 20px;">Raw JSON Response:</h4>`;
+            html += `<pre>${JSON.stringify(data, null, 2)}</pre>`;
+            
+            html += `</div>`;
+            resultDiv.innerHTML = html;
+        }
+        
+        async function extractFromFile() {
+            const fileInput = document.getElementById('fileInput');
+            if (!fileInput.files[0]) {
+                alert('Please select a file first!');
+                return;
+            }
+            
+            showLoading();
+            
+            const formData = new FormData();
+            formData.append('file', fileInput.files[0]);
+            
+            try {
+                const response = await fetch('/extract-bill-upload', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await response.json();
+                showResult(data, !data.is_success);
+            } catch (error) {
+                showResult({ message: error.message }, true);
+            }
+        }
+        
+        async function extractFromUrl() {
+            const urlInput = document.getElementById('urlInput');
+            if (!urlInput.value.trim()) {
+                alert('Please enter a URL first!');
+                return;
+            }
+            
+            // Get the raw URL value without any modifications
+            const documentUrl = urlInput.value.trim();
+            console.log('Sending URL:', documentUrl);
+            
+            showLoading();
+            
+            try {
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 120000); // 2 minute timeout
+                
+                const response = await fetch('/extract-bill-data', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ document: documentUrl }),
+                    signal: controller.signal
+                });
+                
+                clearTimeout(timeoutId);
+                
+                if (!response.ok) {
+                    const errorText = await response.text();
+                    throw new Error(`HTTP error! status: ${response.status} - ${errorText}`);
+                }
+                
+                const data = await response.json();
+                console.log('URL Response:', data);
+                showResult(data, !data.is_success);
+            } catch (error) {
+                console.error('URL Error:', error);
+                if (error.name === 'AbortError') {
+                    showResult({ message: 'Request timed out. The document may be too large or the server is busy.' }, true);
+                } else {
+                    showResult({ message: error.message }, true);
+                }
+            }
+        }
+    </script>
+</body>
+</html>
