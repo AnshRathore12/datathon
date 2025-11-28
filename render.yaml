@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: bill-extractor-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+    healthCheckPath: /health
